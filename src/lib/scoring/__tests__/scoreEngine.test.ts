@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { SAMPLE_RESUME } from "@/lib/sampleResume";
+import { evaluateResume } from "@/lib/scoring/scoreEngine";
+import { analyzeKeywords } from "@/lib/scoring/keywordMatcher";
+import {
+  generateGroundedBullets,
+  rewriteBulletGrounded,
+} from "@/lib/ai/bulletGenerator";
+import { parseResumeFromText } from "@/lib/parser/resumeTextParser";
+
+describe("Resume Scoring Engine (27 checks)", () => {
+  it("scores the well-formed sample resume highly", () => {
+    const report = evaluateResume(SAMPLE_RESUME);
+    expect(report.checks).toHaveLength(27);
+    expect(report.totalScore).toBeGreaterThanOrEqual(80);
+    expect(report.categories).toHaveLength(5);
+  });
+
+  it("flags personal pronouns as critical", () => {
+    const withPronoun = {
+      ...SAMPLE_RESUME,
+      summary: "I am a software engineer who built my own apps.",
+    };
+    const report = evaluateResume(withPronoun);
+    const pronounCheck = report.checks.find((c) => c.id === "content-no-pronouns");
+    expect(pronounCheck?.severity).toBe("critical");
+  });
+
+  it("detects exact, synonym, and missing keywords from JD", () => {
+    const analysis = analyzeKeywords(SAMPLE_RESUME);
+    expect(analysis.matchedExact).toContain("react");
+    expect(analysis.matchedExact).toContain("typescript");
+    expect(analysis.missing).toContain("kubernetes");
+    expect(analysis.matchRate).toBeGreaterThan(50);
+  });
+
+  it("generates placeholder-first bullets without fabricating metrics", () => {
+    const bullets = generateGroundedBullets({
+      jobTitle: "Senior Software Engineer",
+      experienceLevel: "mid_senior",
+      skills: ["React", "TypeScript"],
+      missingKeyword: "Kubernetes",
+    });
+    expect(bullets).toHaveLength(4);
+    expect(bullets[0].text).toContain("Kubernetes");
+    expect(bullets[0].hasPlaceholders).toBe(true);
+    expect(bullets[0].text).toMatch(/\[[^\]]+\]/);
+  });
+
+  it("rewrites weak bullets with strong verbs and [X%] placeholder", () => {
+    const rewritten = rewriteBulletGrounded({
+      original: "I helped build backend services",
+      targetKeyword: "Docker",
+    });
+    expect(rewritten).not.toMatch(/\bI\b/);
+    expect(rewritten).toContain("Docker");
+    expect(rewritten).toContain("[X%]");
+  });
+
+  it("parses uploaded plain text into structured resume sections", () => {
+    const sampleTxt = `Jane Doe
+jane.doe@example.com | (415) 555-1234 | linkedin.com/in/janedoe
+
+Summary
+Staff Engineer with 8 years in distributed systems.
+
+Experience
+Staff Engineer | Acme Corp
+March 2021 - Present
+- Built distributed job queues handling 10M+ daily events.
+
+Skills
+Languages: Go, TypeScript, Python`;
+
+    const parsed = parseResumeFromText(sampleTxt, "jane_resume.txt");
+    expect(parsed.contact.fullName).toBe("Jane Doe");
+    expect(parsed.contact.email).toBe("jane.doe@example.com");
+    expect(parsed.experience).toHaveLength(1);
+    expect(parsed.experience[0].bullets[0]).toContain("distributed job queues");
+    expect(parsed.skills[0].items).toContain("Go");
+  });
+});
