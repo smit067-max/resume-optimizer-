@@ -56,6 +56,8 @@ export function AiOptimizerView() {
   const [provider, setProvider] = useState<AiProvider>("auto");
   const [apiKey, setApiKey] = useState("");
   const [ollamaModel, setOllamaModel] = useState("llama3.2");
+  const [testingKey, setTestingKey] = useState(false);
+  const [keyTestResult, setKeyTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     try {
@@ -75,6 +77,7 @@ export function AiOptimizerView() {
     setProvider(nextProvider);
     setApiKey(nextKey);
     setOllamaModel(nextModel);
+    setKeyTestResult(null);
     try {
       localStorage.setItem(
         "reziflow-ai-settings",
@@ -82,6 +85,35 @@ export function AiOptimizerView() {
       );
     } catch {
       // ignore storage errors
+    }
+  };
+
+  const handleTestKey = async () => {
+    setTestingKey(true);
+    setKeyTestResult(null);
+    try {
+      const res = await fetch("/api/optimize-resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          testOnly: true,
+          provider,
+          apiKey: apiKey.trim() || undefined,
+          ollamaModel: ollamaModel.trim() || "llama3.2",
+        }),
+      });
+      const data = await res.json();
+      setKeyTestResult({
+        ok: Boolean(data.ok),
+        text: data.ok ? data.message : data.error || "Key validation failed.",
+      });
+    } catch (err) {
+      setKeyTestResult({
+        ok: false,
+        text: err instanceof Error ? err.message : "Network error testing key.",
+      });
+    } finally {
+      setTestingKey(false);
     }
   };
 
@@ -323,16 +355,37 @@ export function AiOptimizerView() {
                 <span className="text-[11px] font-semibold uppercase text-slate-500">
                   API Key (optional — overrides .env.local)
                 </span>
-                <input
-                  type="password"
-                  value={apiKey}
-                  onChange={(e) => saveSettings(provider, e.target.value, ollamaModel)}
-                  placeholder="Paste AIza... (Gemini), gsk_... (Groq), or sk-... (OpenAI)"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-                />
+                <div className="mt-1 flex gap-2">
+                  <input
+                    type="password"
+                    value={apiKey}
+                    onChange={(e) => saveSettings(provider, e.target.value, ollamaModel)}
+                    placeholder="Paste AIza... (Gemini), gsk_... (Groq), or sk-... (OpenAI)"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleTestKey}
+                    disabled={testingKey}
+                    className="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {testingKey ? "Testing..." : "Test Key"}
+                  </button>
+                </div>
               </label>
             )}
           </div>
+          {keyTestResult && (
+            <div
+              className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                keyTestResult.ok
+                  ? "border-teal-200 bg-teal-50 text-teal-900"
+                  : "border-rose-200 bg-rose-50 text-rose-800"
+              }`}
+            >
+              {keyTestResult.text}
+            </div>
+          )}
         </div>
       )}
 
