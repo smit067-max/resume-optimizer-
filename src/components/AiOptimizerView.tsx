@@ -39,6 +39,7 @@ export function AiOptimizerView() {
     updateField,
     updateExperience,
     appendBulletToFirstExperience,
+    addKeywordToSkills,
     setWorkspaceTab,
   } = useResumeStore();
 
@@ -421,9 +422,25 @@ export function AiOptimizerView() {
         </div>
 
         <div className="space-y-3 rounded-xl bg-slate-50 p-4 lg:col-span-5">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-            Missing Keywords ({report.keywordAnalysis.missing.length})
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              Missing Keywords ({report.keywordAnalysis.missing.length})
+            </h3>
+            {report.keywordAnalysis.missing.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  report.keywordAnalysis.missing.forEach((kw) => addKeywordToSkills(kw));
+                  setAiStatus(
+                    `Added ${report.keywordAnalysis.missing.length} missing keyword(s) to Skills.`
+                  );
+                }}
+                className="text-[11px] font-semibold text-teal-700 hover:underline"
+              >
+                + Add all to Skills
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {report.keywordAnalysis.missing.length === 0 ? (
               <span className="text-xs text-teal-700">
@@ -435,6 +452,7 @@ export function AiOptimizerView() {
                   key={kw}
                   type="button"
                   onClick={() => {
+                    addKeywordToSkills(kw);
                     const [first] = generateGroundedBullets({
                       jobTitle: resume.targetJobTitle,
                       experienceLevel: resume.experienceLevel,
@@ -442,6 +460,9 @@ export function AiOptimizerView() {
                       missingKeyword: kw,
                     });
                     if (first) appendBulletToFirstExperience(first.text);
+                    setAiStatus(
+                      `Added "${kw}" to Skills and inserted a grounded bullet into your latest role.`
+                    );
                   }}
                   className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-teal-50 hover:text-teal-800"
                 >
@@ -452,7 +473,7 @@ export function AiOptimizerView() {
             )}
           </div>
           <p className="text-[11px] text-slate-500">
-            Click any missing keyword chip to insert a grounded bullet into your latest role.
+            Click any missing keyword chip to add it to Skills &amp; insert a grounded bullet.
           </p>
         </div>
       </div>

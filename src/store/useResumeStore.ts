@@ -152,6 +152,7 @@ interface ResumeStore {
   removeSkillGroup: (id: string) => void;
 
   appendBulletToFirstExperience: (bullet: string) => void;
+  addKeywordToSkills: (keyword: string) => void;
   resetToSample: () => void;
 
   // CRM Actions
@@ -386,6 +387,29 @@ export const useResumeStore = create<ResumeStore>()(
             return {
               ...r,
               experience: [{ ...first, bullets: [...first.bullets, bullet] }, ...rest],
+            };
+          })
+        ),
+
+      addKeywordToSkills: (keyword) =>
+        set((state) =>
+          updateActiveResume(state, (r) => {
+            const clean = keyword.trim();
+            if (!clean) return r;
+            const alreadyExists = r.skills.some((g) =>
+              g.items.some((item) => item.toLowerCase() === clean.toLowerCase())
+            );
+            if (alreadyExists) return r;
+            if (r.skills.length === 0) {
+              return {
+                ...r,
+                skills: [{ id: uid("skill"), category: "Technical Skills", items: [clean] }],
+              };
+            }
+            const [first, ...rest] = r.skills;
+            return {
+              ...r,
+              skills: [{ ...first, items: [...first.items, clean] }, ...rest],
             };
           })
         ),

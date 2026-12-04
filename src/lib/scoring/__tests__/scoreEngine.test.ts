@@ -34,6 +34,21 @@ describe("Resume Scoring Engine (27 checks)", () => {
     expect(analysis.matchRate).toBeGreaterThan(50);
   });
 
+  it("extracts keywords across non-frontend/analytics JDs too", () => {
+    const analyticsResume = {
+      ...SAMPLE_RESUME,
+      targetJobTitle: "Senior Data Analyst",
+      targetJobDescription:
+        "Seeking a Senior Data Analyst with Tableau, BigQuery, SQL, dbt, Snowflake, and Stakeholder Management experience.",
+    };
+    const analysis = analyzeKeywords(analyticsResume);
+    const allFound = [...analysis.matchedExact, ...analysis.missing].map((s) => s.toLowerCase());
+    expect(allFound).toContain("tableau");
+    expect(allFound).toContain("bigquery");
+    expect(allFound).toContain("snowflake");
+    expect(allFound).toContain("dbt");
+  });
+
   it("generates placeholder-first bullets without fabricating metrics", () => {
     const bullets = generateGroundedBullets({
       jobTitle: "Senior Software Engineer",

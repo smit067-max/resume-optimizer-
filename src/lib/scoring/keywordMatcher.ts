@@ -5,6 +5,16 @@ const STOP_WORDS = new Set([
   "have", "will", "years", "year", "experience", "strong", "ability", "work", "working",
   "team", "teams", "role", "looking", "build", "building", "skills", "required",
   "preferred", "nice", "plus", "using", "across", "within", "into", "about", "more",
+  "who", "what", "when", "where", "how", "can", "may", "must", "should", "would",
+  "including", "such", "well", "high", "new", "all", "any", "other", "both", "each",
+  "company", "position", "job", "description", "responsibilities", "requirements",
+  "qualifications", "benefits", "salary", "full-time", "part-time", "remote", "hybrid",
+  "onsite", "equal", "opportunity", "employer", "please", "apply", "candidate",
+  "candidates", "seeking", "join", "help", "make", "take", "able", "also", "ensure",
+  "develop", "developing", "manage", "managing", "support", "supporting", "drive",
+  "create", "creating", "collaborate", "collaborating", "proven", "excellent", "good",
+  "great", "deep", "solid", "demonstrated", "track", "record", "degree", "bachelor",
+  "master", "related", "field", "equivalent", "minimum", "bonus", "competitive",
 ]);
 
 const SYNONYM_GROUPS: string[][] = [
@@ -20,19 +30,37 @@ const SYNONYM_GROUPS: string[][] = [
   ["tailwindcss", "tailwind css", "tailwind"],
   ["aws", "amazon web services"],
   ["gcp", "google cloud", "google cloud platform"],
+  ["azure", "microsoft azure"],
   ["web performance", "core web vitals"],
   ["state management", "zustand", "redux", "tanstack query"],
-  ["automated testing", "playwright", "vitest", "jest", "cypress"],
+  ["automated testing", "playwright", "vitest", "jest", "cypress", "selenium"],
   ["design systems", "design system", "ui architecture"],
   ["restful apis", "rest api", "rest apis", "restful"],
+  ["machine learning", "ml"],
+  ["artificial intelligence", "ai", "genai", "generative ai"],
+  ["a/b testing", "ab testing", "experimentation"],
+  ["power bi", "powerbi"],
+  ["crm", "salesforce", "hubspot"],
 ];
 
-const CURATED_TECH_TERMS = [
+const CURATED_TERMS = [
+  // Engineering & Cloud
   "react", "typescript", "javascript", "next.js", "node.js", "graphql", "docker",
-  "kubernetes", "ci/cd", "playwright", "vitest", "jest", "tailwind css", "postgresql",
-  "redis", "aws", "gcp", "python", "go", "rust", "java", "sql", "html5", "css3",
+  "kubernetes", "ci/cd", "playwright", "vitest", "jest", "cypress", "tailwind css",
+  "postgresql", "mysql", "mongodb", "redis", "aws", "gcp", "azure", "terraform",
+  "python", "go", "rust", "java", "c++", "c#", "sql", "nosql", "html5", "css3",
   "web performance", "core web vitals", "state management", "design systems",
-  "automated testing", "restful apis", "microservices", "accessibility", "figma",
+  "automated testing", "restful apis", "microservices", "accessibility", "git", "linux",
+  // Data, AI & Analytics
+  "machine learning", "deep learning", "nlp", "llm", "rag", "pytorch", "tensorflow",
+  "pandas", "spark", "airflow", "dbt", "snowflake", "bigquery", "tableau", "power bi",
+  "looker", "excel", "etl", "data pipelines", "a/b testing", "statistics",
+  // Product, Design & Business
+  "product management", "product roadmap", "agile", "scrum", "kanban", "jira",
+  "confluence", "figma", "sketch", "user research", "ux", "ui", "stakeholder management",
+  "cross-functional", "kpi", "okrs", "saas", "b2b", "b2c", "go-to-market",
+  "seo", "sem", "crm", "salesforce", "hubspot", "hubspot", "financial modeling",
+  "project management", "sprint planning", "user stories",
 ];
 
 function resumePlainText(resume: ResumeContent): string {
@@ -49,33 +77,39 @@ function resumePlainText(resume: ResumeContent): string {
 
 export function extractJdKeywords(jdText: string): string[] {
   const lower = jdText.toLowerCase();
-  const found = new Set<string>();
+  const found = new Map<string, string>(); // lower -> display
 
-  for (const term of CURATED_TECH_TERMS) {
+  // 1. Match curated multi-word & single-word terms across all domains
+  for (const term of CURATED_TERMS) {
     const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const regex = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i");
     if (regex.test(lower)) {
-      found.add(term);
+      found.set(term, term);
     }
   }
 
-  // Also pick capitalized or hyphenated technical tokens not in stop words
-  const tokens = jdText.match(/\b[A-Za-z][A-Za-z0-9.+#/-]{2,}\b/g) ?? [];
-  for (const raw of tokens) {
-    const clean = raw.toLowerCase().replace(/[.,;:]+$/, "");
-    if (
-      !STOP_WORDS.has(clean) &&
-      clean.length >= 3 &&
-      (/[A-Z]/.test(raw[0]) || /[.#+/]/.test(raw)) &&
-      found.size < 18
-    ) {
-      if (CURATED_TECH_TERMS.includes(clean)) {
-        found.add(clean);
-      }
+  // 2. Extract domain-specific capitalized terms, acronyms, and tech tokens directly from JD
+  const rawTokens = jdText.match(/\b[A-Za-z][A-Za-z0-9.+#/-]{1,28}\b/g) ?? [];
+  for (const raw of rawTokens) {
+    const clean = raw.replace(/[.,;:!?]+$/, "");
+    const cleanLower = clean.toLowerCase();
+    if (STOP_WORDS.has(cleanLower) || cleanLower.length < 2) continue;
+
+    const isAcronym = /^[A-Z0-9]{2,8}$/.test(clean);
+    const hasTechPunct = /[.#+/]/.test(clean);
+    const isPascalOrCamel = /^[A-Z][a-z]+[A-Z][A-Za-z0-9]*$/.test(clean);
+    const isCapitalizedTool =
+      /^[A-Z][a-zA-Z0-9]{2,}$/.test(clean) &&
+      !jdText.startsWith(clean) &&
+      !/\.\s+$/.test(jdText.slice(0, Math.max(0, jdText.indexOf(clean))));
+
+    if ((isAcronym || hasTechPunct || isPascalOrCamel || isCapitalizedTool) && !found.has(cleanLower)) {
+      found.set(cleanLower, clean);
     }
+    if (found.size >= 24) break;
   }
 
-  return Array.from(found);
+  return Array.from(found.values());
 }
 
 export function analyzeKeywords(resume: ResumeContent): KeywordAnalysis {
@@ -95,14 +129,15 @@ export function analyzeKeywords(resume: ResumeContent): KeywordAnalysis {
   const missing: string[] = [];
 
   for (const kw of keywords) {
-    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const kwLower = kw.toLowerCase();
+    const escaped = kwLower.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const exactRegex = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i");
     if (exactRegex.test(text)) {
       matchedExact.push(kw);
       continue;
     }
 
-    const group = SYNONYM_GROUPS.find((g) => g.includes(kw));
+    const group = SYNONYM_GROUPS.find((g) => g.includes(kwLower));
     const synMatch = group?.find((alt) => {
       const altEsc = alt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       return new RegExp(`(^|[^a-z0-9])${altEsc}([^a-z0-9]|$)`, "i").test(text);
