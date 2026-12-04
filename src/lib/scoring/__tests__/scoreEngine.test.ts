@@ -7,6 +7,10 @@ import {
   rewriteBulletGrounded,
 } from "@/lib/ai/bulletGenerator";
 import { parseResumeFromText } from "@/lib/parser/resumeTextParser";
+import {
+  buildResumeFromScratch,
+  rankBulletsByJd,
+} from "@/lib/generator/hybridResumeEngine";
 
 describe("Resume Scoring Engine (27 checks)", () => {
   it("scores the well-formed sample resume highly", () => {
@@ -93,5 +97,25 @@ Languages: Go, TypeScript, Python`;
     expect(parsed.experience).toHaveLength(1);
     expect(parsed.experience[0].bullets[0]).toContain("distributed job queues");
     expect(parsed.skills[0].items).toContain("Go");
+  });
+
+  it("builds a complete ATS-safe resume from scratch using Hybrid Engine", () => {
+    const built = buildResumeFromScratch({
+      fullName: "Sam Patel",
+      targetRole: "Data Analyst",
+      experienceLevel: "mid_senior",
+      skills: ["SQL", "Tableau", "Python"],
+      jobDescription: "Looking for Data Analyst with Snowflake, dbt, and BigQuery.",
+    });
+    expect(built.contact.fullName).toBe("Sam Patel");
+    expect(built.experience[0].bullets).toHaveLength(4);
+    expect(built.skills.flatMap((s) => s.items)).toContain("Tableau");
+    const bullets = rankBulletsByJd({
+      role: "Data Analyst",
+      jobDescription: "Tableau and SQL dashboards",
+      skills: ["Tableau", "SQL"],
+      experienceLevel: "mid_senior",
+    });
+    expect(bullets[0]).toContain("Tableau");
   });
 });

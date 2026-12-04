@@ -4,6 +4,7 @@ import {
   optimizeSummaryForJd,
   rewriteBulletGrounded,
 } from "@/lib/ai/bulletGenerator";
+import { rankBulletsByJd } from "@/lib/generator/hybridResumeEngine";
 
 export const runtime = "nodejs";
 
@@ -325,19 +326,30 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 5. Built-in Grounded ATS Engine fallback in Auto mode
+    // 5. Hybrid Deterministic + Ranked Corpus Engine fallback in Auto mode
     const fallbackSummary = optimizeSummaryForJd(resume, missingKeywords);
+    const rankedCorpus = rankBulletsByJd({
+      role: resume.targetJobTitle || resume.experience[0]?.role || "Specialist",
+      jobDescription: resume.targetJobDescription || "",
+      skills: resume.skills.flatMap((s) => s.items),
+      experienceLevel: resume.experienceLevel,
+      limit: 6,
+    });
+
     let kwIdx = 0;
     const fallbackBullets: BulletOptimizationItem[] = resume.experience.flatMap((exp) =>
       exp.bullets.map((orig, idx) => {
         const kw = missingKeywords[kwIdx];
         if (kw) kwIdx += 1;
+        const rewritten = rewriteBulletGrounded({ original: orig, targetKeyword: kw });
+        const optimized =
+          orig.trim().length < 20 && rankedCorpus[idx] ? rankedCorpus[idx] : rewritten;
         return {
           expId: exp.id,
           bulletIndex: idx,
           original: orig,
-          optimized: rewriteBulletGrounded({ original: orig, targetKeyword: kw }),
-          reason: kw ? `Weave "${kw}" & sharpen` : "Action verb & metric check",
+          optimized,
+          reason: kw ? `Hybrid: weave "${kw}" & sharpen` : "Hybrid: action verb & metric check",
         };
       })
     );
@@ -345,8 +357,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       source: "builtin",
       note: lastError
-        ? `External key rejected (${lastError}); used Built-in ATS Engine.`
-        : "Used Built-in ATS Engine.",
+        ? `External key rejected (${lastError}); used Hybrid Deterministic Engine.`
+        : "Used Hybrid Deterministic Engine.",
       optimizedSummary: fallbackSummary,
       bulletOptimizations: fallbackBullets,
     });
